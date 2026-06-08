@@ -151,6 +151,66 @@
       margin-top: 1rem;
       text-align: center;
       font-size: 0.9rem;
+      padding: 0 1rem;
+    }
+
+    /* Mobile styles */
+    @media (max-width: 600px) {
+      header { padding: 1.2rem 0.5rem 0.5rem; }
+      header h1 { font-size: 1.4rem; }
+
+      .toolbar {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.6rem;
+        margin: 0.75rem 0;
+        padding: 0 0.5rem;
+      }
+
+      .lang-select {
+        font-size: 1rem;
+        padding: 0.6rem 0.75rem;
+        min-height: 44px;
+      }
+
+      button {
+        font-size: 1rem;
+        padding: 0.6rem 1.5rem;
+        min-height: 44px;
+      }
+
+      .transcript-container {
+        width: 95%;
+        margin-bottom: 1rem;
+      }
+
+      .transcript {
+        padding: 1rem;
+        font-size: 1.1rem;
+        line-height: 1.7;
+        min-height: 50vh;
+        max-height: 65vh;
+        border-radius: 0.75rem;
+      }
+
+      .mic-prompt {
+        height: 40vh;
+        font-size: 1rem;
+        padding: 0 1rem;
+        text-align: center;
+      }
+
+      .mic-prompt .icon { font-size: 2.5rem; }
+
+      .mic-prompt button {
+        padding: 0.85rem 2.5rem;
+        font-size: 1.1rem;
+        min-height: 48px;
+      }
+
+      .status { font-size: 0.85rem; }
+
+      .volume-bar { width: 120px; }
     }
   </style>
 </head>
