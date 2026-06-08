@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice to Text</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f0f0f;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      padding: 2rem 1rem 1rem;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 1rem;
+      margin: 1rem 0;
+      align-items: center;
+    }
+
+    button {
+      padding: 0.5rem 1.5rem;
+      border: none;
+      border-radius: 2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: #333;
+      color: #ccc;
+    }
+    button:hover { background: #444; }
+
+    .lang-select {
+      background: #222;
+      color: #ccc;
+      border: 1px solid #444;
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 1rem;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #22c55e;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .volume-bar {
+      width: 200px;
+      height: 6px;
+      background: #333;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .volume-bar .fill {
+      height: 100%;
+      width: 0%;
+      background: #22c55e;
+      transition: width 0.1s;
+    }
+
+    .transcript-container {
+      width: 90%;
+      max-width: 800px;
+      flex: 1;
+      margin-bottom: 2rem;
+    }
+
+    .transcript {
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 1rem;
+      padding: 1.5rem;
+      min-height: 400px;
+      max-height: 70vh;
+      overflow-y: auto;
+      font-size: 1.3rem;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .transcript .final { color: #e0e0e0; }
+    .transcript .interim { color: #666; font-style: italic; }
+
+    .mic-prompt {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      height: 300px;
+      color: #555;
+      font-size: 1.1rem;
+    }
+
+    .mic-prompt .icon {
+      font-size: 3rem;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+
+    .mic-prompt button {
+      background: #22c55e;
+      color: #fff;
+      padding: 0.75rem 2rem;
+      font-size: 1rem;
+    }
+    .mic-prompt button:hover { background: #16a34a; }
+
+    .error-msg {
+      color: #ef4444;
+      margin-top: 1rem;
+      text-align: center;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Voice to Text</h1>
+  </header>
+
+  <div class="toolbar">
+    <select class="lang-select" id="langSelect">
+      <option value="en-US">English (US)</option>
+      <option value="en-GB">English (UK)</option>
+      <option value="zh-CN">中文 (普通话)</option>
+      <option value="zh-TW">中文 (繁體)</option>
+      <option value="es-ES">Español</option>
+      <option value="fr-FR">Français</option>
+      <option value="de-DE">Deutsch</option>
+      <option value="ja-JP">日本語</option>
+      <option value="ko-KR">한국어</option>
+    </select>
+    <button id="copyBtn" onclick="copyText()">Copy</button>
+    <button id="clearBtn" onclick="clearText()">Clear</button>
+  </div>
+
+  <div class="status" id="statusBar" style="display:none;">
+    <div class="status-dot"></div>
+    <span>Listening</span>
+    <div class="volume-bar"><div class="fill" id="volumeFill"></div></div>
+  </div>
+
+  <div class="transcript-container">
+    <div class="transcript" id="transcript">
+      <div class="mic-prompt" id="micPrompt">
+        <div class="icon">🎙</div>
+        <div>Microphone access is needed to begin</div>
+        <button onclick="begin()">Allow Microphone</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <script>
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      document.getElementById('errorMsg').textContent =
+        'Speech Recognition is not supported in this browser. Please use Chrome or Edge.';
+    }
+
+    let recognition;
+    let finalTranscript = '';
+    let audioContext, analyser, micStream;
+    let started = false;
+
+    function begin() {
+      if (started) return;
+      started = true;
+      document.getElementById('micPrompt').style.display = 'none';
+      document.getElementById('statusBar').style.display = 'flex';
+
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        stream.getTracks().forEach(t => t.stop());
+        startRecognition();
+        startVolumeMeter();
+      }).catch(() => {
+        document.getElementById('errorMsg').textContent = 'Microphone access was denied.';
+      });
+    }
+
+    function startRecognition() {
+      if (recognition) {
+        recognition.onend = null;
+        try { recognition.abort(); } catch(e) {}
+      }
+
+      const rec = new SpeechRecognition();
+      recognition = rec;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = document.getElementById('langSelect').value;
+
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += text + ' ';
+          } else {
+            interim += text;
+          }
+        }
+        renderTranscript(interim);
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === 'no-speech' || event.error === 'aborted') return;
+        document.getElementById('errorMsg').textContent = 'Error: ' + event.error;
+      };
+
+      rec.onend = () => {
+        rec.start();
+      };
+
+      rec.start();
+    }
+
+    function renderTranscript(interim) {
+      const el = document.getElementById('transcript');
+      el.innerHTML =
+        '<span class="final">' + escapeHtml(finalTranscript) + '</span>' +
+        '<span class="interim">' + escapeHtml(interim) + '</span>';
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function clearText() {
+      finalTranscript = '';
+      if (started) {
+        document.getElementById('transcript').innerHTML = '';
+      }
+    }
+
+    function copyText() {
+      if (!finalTranscript.trim()) return;
+      navigator.clipboard.writeText(finalTranscript.trim()).then(() => {
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy', 1500);
+      });
+    }
+
+    async function startVolumeMeter() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micStream = stream;
+        audioContext = new AudioContext();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        const source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const fill = document.getElementById('volumeFill');
+
+        function update() {
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          fill.style.width = Math.min(100, avg * 1.5) + '%';
+          requestAnimationFrame(update);
+        }
+        update();
+      } catch (e) {}
+    }
+
+    document.getElementById('langSelect').addEventListener('change', () => {
+      if (started && recognition) {
+        recognition.onend = null;
+        recognition.stop();
+        startRecognition();
+      }
+    });
+  </script>
+</body>
+</html>
